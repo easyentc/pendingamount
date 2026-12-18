@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Ledger – Track Pending Payments and Send Customer Reminders</title>
+<meta name="description" content="Free payment ledger for companies: track money customers owe you, track what you owe vendors, send WhatsApp, SMS and email reminders, and see which company to pay first.">
+<style>
+:root{--ink:#17233b;--recv:#0f766e;--pay:#b4452a;--bg:#eef2f5;--line:#d5dde5;--mute:#5d6b7c;--warn:#a16207;--bad:#b91c1c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+h1,h2,.num{font-family:Georgia,"Times New Roman",serif}
+header{background:var(--ink);color:#fff;padding:20px 16px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+header .wrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;padding:0}
+header h1{font-size:1.6rem;font-weight:normal}
+header p{color:#b9c4d6;font-size:.92rem}
+.set{display:flex;gap:10px;flex-wrap:wrap}
+.set label{font-size:.8rem;color:#b9c4d6;display:block}
+.set input{padding:7px 9px;border:1px solid #475a7c;background:#22314f;color:#fff;border-radius:3px;width:170px}
+.set input[type=number]{width:80px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));background:#fff;border:1px solid var(--line);margin:20px 0}
+.sum div{padding:16px 18px;border-right:1px solid var(--line)}
+.sum div:last-child{border-right:none}
+.sum small{color:var(--mute);font-size:.85rem}
+.sum .num{font-size:1.7rem;display:block}
+.main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.main{grid-template-columns:1fr}.sum div{border-right:none;border-bottom:1px solid var(--line)}}
+.panel{background:#fff;border:1px solid var(--line);margin-bottom:20px}
+.panel>h2{font-size:1.1rem;font-weight:normal;padding:12px 16px;border-bottom:1px solid var(--line)}
+.pad{padding:14px 16px}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs button{flex:1;background:none;border:none;padding:11px 8px;cursor:pointer;font-size:.95rem;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.item{padding:13px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:6px 14px}
+.item:last-child{border-bottom:none}
+.item.done{opacity:.55}
+.who{font-weight:600}
+.tag{font-size:.78rem;padding:1px 7px;border-radius:3px;margin-left:6px;color:#fff}
+.tag.r{background:var(--recv)}.tag.p{background:var(--pay)}
+.note{color:var(--mute);font-size:.88rem}
+.amt{text-align:right}
+.amt .num{font-size:1.2rem}
+.amt.r .num{color:var(--recv)}.amt.p .num{color:var(--pay)}
+.st{font-size:.85rem}.st.bad{color:var(--bad);font-weight:600}.st.warn{color:var(--warn);font-weight:600}.st.ok{color:var(--mute)}
+.acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:.85rem}
+.acts button,.acts a,.btn{border:1px solid var(--ink);background:#fff;color:var(--ink);padding:5px 10px;border-radius:3px;cursor:pointer;text-decoration:none;font-size:.85rem}
+.acts button:hover,.acts a:hover{background:var(--ink);color:#fff}
+.acts .del{border-color:var(--line);color:var(--mute);margin-left:auto}
+.btn{background:var(--ink);color:#fff;padding:10px 16px;font-size:.95rem}
+.btn:hover{background:#243656}
+label.f{display:block;font-size:.85rem;color:var(--mute);margin-top:10px}
+.f+input,.f+select,.f+textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:3px;font-size:.95rem;margin-top:3px;font-family:inherit}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.empty{padding:22px 16px;color:var(--mute)}
+.err{color:var(--bad);font-size:.88rem;margin-top:8px;min-height:1.2em}
+.rem{padding:11px 16px;border-bottom:1px solid var(--line)}
+.rem:last-child{border-bottom:none}
+.plan{display:flex;justify-content:space-between;gap:10px;padding:9px 16px;border-bottom:1px solid var(--line);font-size:.92rem}
+.plan:last-child{border-bottom:none}
+.plan b.go{color:var(--recv)}.plan b.part{color:var(--warn)}.plan b.wait{color:var(--mute)}
+.hint{font-size:.82rem;color:var(--mute);margin-top:8px}
+footer{text-align:center;color:var(--mute);font-size:.85rem;padding:20px 16px 30px}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+<div>
+<h1>Payment Ledger</h1>
+<p>Know who owes you, who you owe, and who to pay first.</p>
+</div>
+<div class="set">
+<div><label for="co">Your company name</label><input id="co" placeholder="Used in reminders"></div>
+<div><label for="gap">Remind every (days)</label><input id="gap" type="number" min="1" max="30" value="3"></div>
+</div>
+</div>
+</header>
+
+<main class="wrap">
+<div class="sum" id="sum"></div>
+
+<div class="main">
+<div>
+<div class="panel">
+<div class="tabs" id="tabs">
+<button data-f="all" class="on">All</button>
+<button data-f="receive">To receive</button>
+<button data-f="pay">To pay</button>
+<button data-f="done">Settled</button>
+</div>
+<div id="list"></div>
+</div>
+</div>
+
+<div>
+<div class="panel">
+<h2>Add a pending payment</h2>
+<div class="pad">
+<label class="f" for="type">Type</label>
+<select id="type"><option value="receive">Customer owes me (to receive)</option><option value="pay">I owe a company (to pay)</option></select>
+<label class="f" for="party">Customer or company name</label>
+<input id="party" placeholder="e.g. Shree Traders">
+<div class="two">
+<div><label class="f" for="amount">Amount (₹)</label><input id="amount" type="number" min="0" step="0.01"></div>
+<div><label class="f" for="due">Due date</label><input id="due" type="date"></div>
+</div>
+<div class="two">
+<div><label class="f" for="phone">Phone (for WhatsApp/SMS)</label><input id="phone" type="tel" placeholder="10-digit number"></div>
+<div><label class="f" for="email">Email</label><input id="email" type="email"></div>
+</div>
+<label class="f" for="note">Note (invoice no., work done)</label>
+<input id="note">
+<div class="err" id="err"></div>
+<button class="btn" id="add" type="button">Add payment</button>
+</div>
+</div>
+
+<div class="panel">
+<h2>Reminders to send today</h2>
+<div id="rems"></div>
+<div class="pad"><button class="btn" id="notif" type="button" style="padding:7px 12px;font-size:.85rem">Enable browser alerts</button>
+<p class="hint">Reminders are due within 2 days of the due date, or overdue, and again after every gap you set above.</p></div>
+</div>
+
+<div class="panel">
+<h2>Who to pay first</h2>
+<div class="pad">
+<label class="f" for="cash" style="margin-top:0">Cash available (₹)</label>
+<input id="cash" type="number" min="0" step="0.01" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:3px;margin-top:3px">
+<p class="hint">Starts as money collected from customers minus money already paid out. Edit it if your cash differs.</p>
+</div>
+<div id="plan"></div>
+</div>
+</div>
+</div>
+</main>
+<footer>Payment Ledger · Your data is saved only in this browser and never sent to any server.</footer>
+
+<script>
+(function(){
+var KEY='payment_ledger_v1', $=function(i){return document.getElementById(i)};
+var S=load(), filter='all', touched=false;
+
+function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&d.items)return d}catch(e){}return{items:[],company:'',gap:3}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+function inr(n){return '₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2})}
+function midnight(){var d=new Date();d.setHours(0,0,0,0);return d}
+function iso(d){var m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x}
+function days(s){return Math.round((new Date(s+'T00:00:00')-midnight())/864e5)}
+function fmt(s){return new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
+function bal(i){return Math.max(0,i.amount-i.paid)}
+function plural(n,w){return n+' '+w+(n===1?'':'s')}
+
+function needsRemind(i){
+  if(i.type!=='receive'||bal(i)<=0||days(i.due)>2)return false;
+  return !i.last||(-days(i.last))>=S.gap;
+}
+function phone(p){var d=String(p||'').replace(/\D/g,'');if(d.length===10)d='91'+d;return d}
+function msg(i){
+  var d=days(i.due);
+  return 'Hello '+i.party+', this is a friendly reminder from '+(S.company||'us')+' that '+inr(bal(i))+
+    (d<0?' was due on ':' is due on ')+fmt(i.due)+(i.note?' ('+i.note+')':'')+'. Please arrange the payment at the earliest. Thank you.';
+}
+function links(i){
+  var m=encodeURIComponent(msg(i)),p=phone(i.phone),h='';
+  if(p)h+='<a data-act="rem" data-id="'+i.id+'" target="_blank" rel="noopener" href="https://wa.me/'+p+'?text='+m+'">WhatsApp</a>'+
+    '<a data-act="rem" data-id="'+i.id+'" href="sms:+'+p+'?body='+m+'">SMS</a>';
+  if(i.email)h+='<a data-act="rem" data-id="'+i.id+'" href="mailto:'+esc(i.email)+'?subject='+encodeURIComponent('Payment reminder from '+(S.company||'us'))+'&body='+m+'">Email</a>';
+  return h||'<span class="note">Add a phone or email to send reminders.</span>';
+}
+
+function renderSum(){
+  var rec=0,pay=0,over=0;
+  S.items.forEach(function(i){var b=bal(i);if(i.type==='receive')rec+=b;else pay+=b;if(b>0&&days(i.due)<0)over++});
+  $('sum').innerHTML=
+    '<div><small>Customers owe you</small><span class="num" style="color:var(--recv)">'+inr(rec)+'</span></div>'+
+    '<div><small>You owe companies</small><span class="num" style="color:var(--pay)">'+inr(pay)+'</span></div>'+
+    '<div><small>Net position</small><span class="num">'+(rec-pay<0?'−':'')+inr(Math.abs(rec-pay))+'</span></div>'+
+    '<div><small>Overdue items</small><span class="num" style="color:'+(over?'var(--bad)':'inherit')+'">'+over+'</span></div>';
+}
+
+function renderList(){
+  var items=S.items.filter(function(i){
+    var done=bal(i)<=0;
+    return filter==='done'?done:filter==='all'?!done:(!done&&i.type===filter);
+  }).sort(function(a,b){return a.due<b.due?-1:a.due>b.due?1:0});
+  if(!items.length){$('list').innerHTML='<div class="empty">'+(S.items.length?'Nothing here.':'No payments yet. Add your first pending payment using the form.')+'</div>';return}
+  $('list').innerHTML=items.map(function(i){
+    var b=bal(i),d=days(i.due),r=i.type==='receive',st;
+    if(b<=0)st=['Settled','ok'];
+    else if(d<0)st=['Overdue by '+plural(-d,'day'),'bad'];
+    else if(d===0)st=['Due today','warn'];
+    else if(d<=3)st=['Due in '+plural(d,'day'),'warn'];
+    else st=['Due '+fmt(i.due),''];
+    return '<div class="item'+(b<=0?' done':'')+'">'+
+      '<div><span class="who">'+esc(i.party)+'</span><span class="tag '+(r?'r">To receive':'p">To pay')+'</span>'+
+      (i.note?'<div class="note">'+esc(i.note)+'</div>':'')+
+      '<div class="st '+st[1]+'">'+st[0]+(i.last&&r&&b>0?' · reminded '+(-days(i.last)===0?'today':plural(-days(i.last),'day')+' ago'):'')+'</div></div>'+
+      '<div class="amt '+(r?'r':'p')+'"><span class="num">'+inr(b)+'</span>'+(i.paid>0?'<div class="note">of '+inr(i.amount)+'</div>':'')+'</div>'+
+      '<div class="acts">'+
+      (b>0?'<button type="button" data-act="pay" data-id="'+i.id+'">'+(r?'Record received':'Record paid')+'</button>':'')+
+      (r&&b>0?links(i):'')+
+      '<button type="button" class="del" data-act="del" data-id="'+i.id+'">Delete</button></div></div>';
+  }).join('');
+}
+
+function renderRems(){
+  var l=S.items.filter(needsRemind).sort(function(a,b){return a.due<b.due?-1:1});
+  $('rems').innerHTML=l.length?l.map(function(i){
+    var d=days(i.due);
+    return '<div class="rem"><b>'+esc(i.party)+'</b> · '+inr(bal(i))+'<div class="st '+(d<0?'bad':'warn')+'">'+(d<0?'Overdue by '+plural(-d,'day'):d===0?'Due today':'Due in '+plural(d,'day'))+'</div><div class="acts" style="margin-top:6px">'+links(i)+'</div></div>';
+  }).join(''):'<div class="empty">No reminders to send today.</div>';
+}
+
+function collected(){
+  var c=0;S.items.forEach(function(i){c+=i.type==='receive'?i.paid:-i.paid});return Math.max(0,c);
+}
+function renderPlan(){
+  if(!touched)$('cash').value=collected();
+  var cash=+$('cash').value||0;
+  var l=S.items.filter(function(i){return i.type==='pay'&&bal(i)>0}).sort(function(a,b){return a.due<b.due?-1:a.due>b.due?1:0});
+  $('plan').innerHTML=l.length?l.map(function(i){
+    var b=bal(i),d=days(i.due),s,c;
+    if(cash>=b){s='Pay in full';c='go';cash-=b}
+    else if(cash>0){s='Pay '+inr(cash)+' now';c='part';cash=0}
+    else{s='Wait';c='wait'}
+    return '<div class="plan"><span>'+esc(i.party)+'<div class="note">'+inr(b)+' · '+(d<0?'overdue '+plural(-d,'day'):'due '+fmt(i.due))+'</div></span><b class="'+c+'">'+s+'</b></div>';
+  }).join(''):'<div class="empty">No companies to pay.</div>';
+}
+
+function render(){renderSum();renderList();renderRems();renderPlan()}
+
+$('tabs').addEventListener('click',function(e){
+  var f=e.target.getAttribute('data-f');if(!f)return;
+  filter=f;[].forEach.call($('tabs').children,function(b){b.className=b.getAttribute('data-f')===f?'on':''});renderList();
+});
+
+function onAct(e){
+  var el=e.target.closest('[data-act]');if(!el)return;
+  var id=el.getAttribute('data-id'),act=el.getAttribute('data-act');
+  var it=S.items.filter(function(x){return x.id===id})[0];if(!it)return;
+  if(act==='rem'){it.last=iso(midnight());save();setTimeout(render,50);return}
+  if(act==='pay'){
+    var v=prompt('Amount '+(it.type==='receive'?'received':'paid')+' (₹). Balance is '+inr(bal(it))+':',bal(it));
+    if(v===null)return;v=parseFloat(v);
+    if(!isFinite(v)||v<=0){alert('Enter an amount greater than 0.');return}
+    it.paid=Math.min(it.amount,it.paid+v);save();render();return;
+  }
+  if(act==='del'&&confirm('Delete the entry for '+it.party+'?')){
+    S.items=S.items.filter(function(x){return x.id!==id});save();render();
+  }
+}
+$('list').addEventListener('click',onAct);
+$('rems').addEventListener('click',onAct);
+
+$('add').onclick=function(){
+  var party=$('party').value.trim(),amount=parseFloat($('amount').value),due=$('due').value;
+  var err=$('err');
+  if(!party){err.textContent='Enter the customer or company name.';return}
+  if(!isFinite(amount)||amount<=0){err.textContent='Enter an amount greater than 0.';return}
+  if(!due){err.textContent='Choose a due date.';return}
+  err.textContent='';
+  S.items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:$('type').value,party:party,amount:amount,paid:0,due:due,
+    phone:$('phone').value.trim(),email:$('email').value.trim(),note:$('note').value.trim(),last:''});
+  save();
+  ['party','amount','due','phone','email','note'].forEach(function(k){$(k).value=''});
+  render();
+};
+
+$('co').value=S.company||'';$('gap').value=S.gap||3;
+$('co').addEventListener('input',function(){S.company=this.value.trim();save()});
+$('gap').addEventListener('input',function(){var g=parseInt(this.value,10);S.gap=g>0?g:3;save();renderRems()});
+$('cash').addEventListener('input',function(){touched=true;renderPlan()});
+
+function notify(){
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  var n=S.items.filter(needsRemind).length;
+  if(n)new Notification('Payment Ledger',{body:plural(n,'customer reminder')+' to send today.'});
+}
+$('notif').onclick=function(){
+  if(!('Notification' in window)){alert('This browser does not support alerts.');return}
+  Notification.requestPermission().then(function(p){if(p==='granted'){notify();$('notif').textContent='Alerts enabled'}});
+};
+if('Notification' in window&&Notification.permission==='granted')$('notif').textContent='Alerts enabled';
+
+render();notify();
+setInterval(function(){render();notify()},30*60*1000);
+})();
+</script>
+</body>
+</html>
